@@ -82,3 +82,28 @@ Port forward:
 ```bash
 kubectl port-forward svc/argocd-server -n argocd 8080:443
 ```
+
+## 6. Syncing a Sample Application (Folder-based)
+
+I have created a sample application and an Argo CD manifest to demonstrate how to sync a specific folder in this repository.
+
+### A. Sample Files
+- **Deployment**: `argocd-install/sample-app/deployment.yaml`
+- **Service**: `argocd-install/sample-app/service.yaml`
+- **Argo Application**: `argocd-install/examples/sample-application.yaml`
+
+### B. Deploy the Application Manifest
+Apply the Argo CD `Application` resource to your cluster:
+
+```bash
+kubectl apply -f argocd-install/examples/sample-application.yaml
+```
+
+### C. Verify Synchronisation
+1. Open the Argo CD UI.
+2. You should see a new application named `local-sample-app`.
+3. It will automatically sync the resources from the `argocd-install/sample-app` folder.
+4. Verify the pods are running:
+   ```bash
+   kubectl get pods -n default -l app=sample-nginx
+   ```

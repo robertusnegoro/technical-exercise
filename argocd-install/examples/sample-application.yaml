@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: local-sample-app
+  namespace: argocd
+  # Finalizers ensure that resources are cleaned up when the Application is deleted
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # Uses the current GitHub repository
+    repoURL: git@github.com:robertusnegoro/technical-exercise.git
+    targetRevision: HEAD
+    # Specific folder to sync from
+    path: argocd-install/sample-app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
