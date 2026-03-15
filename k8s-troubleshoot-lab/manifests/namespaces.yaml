@@ -1,0 +1,21 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: healthy
+  labels:
+    lab: k8s-troubleshoot
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: broken
+  labels:
+    lab: k8s-troubleshoot
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: velero
+  labels:
+    lab: k8s-troubleshoot

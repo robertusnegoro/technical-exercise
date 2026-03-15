@@ -1,0 +1,207 @@
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 1 – CrashLoopBackOff
+# Bad command causes container to exit immediately
+# Diagnosis: kubectl logs, crictl logs, crictl inspect
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-crashloop
+  namespace: broken
+  annotations:
+    lab/scenario: "CrashLoopBackOff"
+    lab/hint: "Container exits immediately due to bad entrypoint"
+    lab/fix: "Change command from 'bad-command' to 'nginx -g daemon off;'"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-crashloop
+  template:
+    metadata:
+      labels:
+        app: scenario-crashloop
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.25-alpine
+          command: ["bad-command"]   # ← intentional breakage
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "64Mi" }
+
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 2 – ImagePullBackOff
+# Non-existent image tag
+# Diagnosis: kubectl describe pod, crictl pull <image>, crictl images
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-imagepull
+  namespace: broken
+  annotations:
+    lab/scenario: "ImagePullBackOff"
+    lab/hint: "Image tag does not exist in registry"
+    lab/fix: "Change image to nginx:1.25-alpine"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-imagepull
+  template:
+    metadata:
+      labels:
+        app: scenario-imagepull
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:this-tag-does-not-exist-xyz   # ← intentional breakage
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "64Mi" }
+
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 3 – OOMKilled
+# Memory limit is too low for the workload
+# Diagnosis: kubectl top pod, crictl stats, kubectl describe pod (last state)
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-oom
+  namespace: broken
+  annotations:
+    lab/scenario: "OOMKilled"
+    lab/hint: "Container requests more memory than allowed"
+    lab/fix: "Raise memory limit to 256Mi"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-oom
+  template:
+    metadata:
+      labels:
+        app: scenario-oom
+    spec:
+      containers:
+        - name: memhog
+          image: polinux/stress
+          command: ["stress"]
+          args: ["--vm", "1", "--vm-bytes", "200M", "--vm-hang", "0"]
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "50Mi" }   # ← too low
+
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 4 – Pending (Unschedulable)
+# Requests too many resources / impossible node selector
+# Diagnosis: kubectl describe pod, kubectl get events
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-pending
+  namespace: broken
+  annotations:
+    lab/scenario: "Pending / Unschedulable"
+    lab/hint: "nodeSelector requests a node that does not exist"
+    lab/fix: "Remove nodeSelector or label a node with gpu=true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-pending
+  template:
+    metadata:
+      labels:
+        app: scenario-pending
+    spec:
+      nodeSelector:
+        gpu: "true"    # ← no such node in kind cluster
+      containers:
+        - name: nginx
+          image: nginx:1.25-alpine
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "64Mi" }
+
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 5 – Readiness probe failure (running but not ready)
+# Probe checks wrong path
+# Diagnosis: kubectl describe pod (Events), crictl inspect <containerID>
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-notready
+  namespace: broken
+  annotations:
+    lab/scenario: "Running but NotReady"
+    lab/hint: "Readiness probe points to /healthz which doesn't exist on nginx"
+    lab/fix: "Change readinessProbe path from /healthz to /"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-notready
+  template:
+    metadata:
+      labels:
+        app: scenario-notready
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.25-alpine
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /healthz   # ← returns 404 on stock nginx
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "64Mi" }
+
+---
+# ══════════════════════════════════════════════════════════════════
+# SCENARIO 6 – ConfigMap env var missing (Error / CreateContainerConfigError)
+# Ref to a ConfigMap key that does not exist
+# Diagnosis: kubectl describe pod, kubectl get events -n broken
+# ══════════════════════════════════════════════════════════════════
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scenario-missingconfig
+  namespace: broken
+  annotations:
+    lab/scenario: "CreateContainerConfigError"
+    lab/hint: "References a ConfigMap that does not exist"
+    lab/fix: "Create ConfigMap 'missing-config' with key APP_ENV, or fix the envFrom ref"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scenario-missingconfig
+  template:
+    metadata:
+      labels:
+        app: scenario-missingconfig
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.25-alpine
+          envFrom:
+            - configMapRef:
+                name: missing-config   # ← does not exist
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits:   { cpu: "50m", memory: "64Mi" }

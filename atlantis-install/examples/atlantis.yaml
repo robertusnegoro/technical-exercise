@@ -1,0 +1,20 @@
+version: 3
+autodiscover:
+  mode: auto
+projects:
+- name: example-project
+  dir: terraform-dir
+  autoplan:
+    when_modified: ["*.tf", "*.tfvars"]
+    enabled: true
+  workflow: custom
+workflows:
+  custom:
+    plan:
+      steps:
+      - init
+      - plan:
+          extra_args: ["-lock=false"]
+    apply:
+      steps:
+      - apply

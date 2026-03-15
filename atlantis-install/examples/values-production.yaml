@@ -1,0 +1,29 @@
+# Example production values for Atlantis Helm Chart
+orgAllowlist: github.com/your-org/*
+atlantisUrl: https://atlantis.yourdomain.com
+
+github:
+  user: atlantis-bot
+  # It's better to use existingSecret for token and webhook secret
+  # token: ghp_xxx
+  # secret: xxx
+
+service:
+  type: LoadBalancer
+  annotations:
+    # Example for GCP Internal Load Balancer
+    # cloud.google.com/load-balancer-type: "Internal"
+    pass-through: "true"
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: "standard-rwo" # Or your preferred storage class
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
